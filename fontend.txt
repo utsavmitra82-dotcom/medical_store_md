@@ -1,0 +1,302 @@
+# MediStore – Frontend Development Specification
+
+## 1. Project Objective
+
+Build a complete, responsive medical store billing frontend called **MediStore** for Indian pharmacies.
+
+The frontend must be developed independently from the backend. It will communicate with a separately developed Node.js and Express backend through REST APIs.
+
+## 2. Technology Stack
+
+- React 18
+- Vite
+- React Router DOM v6
+- JavaScript (ES Modules)
+- CSS3
+- React Context API for global authentication state
+- Axios or Fetch API for backend communication
+
+Do not use Next.js. This is a React single-page application.
+
+## 3. Application Architecture
+
+Create a modular and scalable frontend architecture.
+
+Suggested folder structure:
+
+```text
+frontend/
+├── public/
+├── src/
+│   ├── assets/
+│   ├── components/
+│   │   ├── common/
+│   │   ├── layout/
+│   │   ├── forms/
+│   │   └── billing/
+│   ├── pages/
+│   │   ├── auth/
+│   │   ├── dashboard/
+│   │   ├── medicines/
+│   │   ├── customers/
+│   │   ├── bills/
+│   │   └── profile/
+│   ├── routes/
+│   ├── context/
+│   ├── hooks/
+│   ├── services/
+│   ├── utils/
+│   ├── styles/
+│   ├── App.jsx
+│   └── main.jsx
+├── .env.example
+├── vite.config.js
+└── package.json
+```
+
+## 4. Pages and Features
+
+### Authentication
+- Owner registration.
+- Login.
+- Logout.
+- Change password.
+- Session restoration using backend authentication.
+- Display account-lock messages.
+- Protected routes.
+
+### Dashboard
+- Today's sales.
+- Monthly sales.
+- Total bills.
+- Low-stock medicines.
+- Medicines expiring within 60 days.
+- Recent bills.
+- Global customer search by mobile number.
+
+### Medicine Management
+- Add medicines.
+- Edit medicine details.
+- Archive medicines.
+- Search and pagination.
+- Generic name and manufacturer.
+- HSN code.
+- Purchase/selling price.
+- GST selection: 0%, 5%, 12%, 18%, 28%.
+- Stock and expiry date.
+- Live GST calculation preview.
+
+### Customer Management
+- Add and edit customers.
+- Archive customers.
+- Mobile number search.
+- Customer address and optional GSTIN.
+- Customer purchase history.
+- Total amount spent.
+- Previous bills and medicine history.
+
+### Billing System
+- Select customer or walk-in customer.
+- Search medicines.
+- Add multiple products.
+- Change quantities.
+- Live subtotal and GST breakdown.
+- CGST, SGST and IGST display.
+- Payment methods: Cash, UPI, Card and Credit.
+- Save bill.
+- Print GST invoice.
+- Display bill number and date.
+
+### Bills Management
+- List all bills.
+- Filter by date.
+- Filter by customer.
+- Filter by payment method.
+- View invoice.
+- Cancel bill (owner only).
+
+### Profile and Staff
+- Shop details.
+- Shop GSTIN.
+- Drug licence number.
+- Change password.
+- Owner-only staff management.
+- Deactivate staff accounts.
+
+## 5. React Router Architecture
+
+Use React Router DOM v6.
+
+Public routes:
+
+- `/login`
+- `/register`
+
+Protected routes:
+
+- `/` – Dashboard
+- `/medicines`
+- `/customers`
+- `/customers/:id`
+- `/bills`
+- `/bills/new`
+- `/bills/:id`
+- `/profile`
+
+Implement:
+
+- Authentication route guard.
+- Owner-only route guard.
+- Nested layout routes.
+- Lazy loading.
+- Not-found page.
+- Redirect unauthenticated users to login.
+
+Frontend route guards are for navigation and UX only. Backend authorization is mandatory.
+
+## 6. Frontend Security Requirements
+
+Implement all applicable frontend security practices:
+
+### Authentication
+- Never store JWT access or refresh tokens in localStorage or sessionStorage.
+- Use backend-managed httpOnly cookies.
+- Send requests with `credentials: "include"` or Axios `withCredentials: true`.
+- Restore authentication using `/api/auth/me`.
+- Clear authentication state on logout.
+- Handle expired sessions and refresh failures.
+- Prevent duplicate refresh requests during simultaneous API failures.
+
+### API Security
+- Use one centralized API client.
+- Send `X-Requested-With: XMLHttpRequest` on all write requests.
+- Use environment variables for the API base URL.
+- Do not expose secrets in frontend environment variables.
+- Handle 401, 403, 404, 409 and 500 responses properly.
+- Never trust frontend-supplied prices, GST totals, user roles or stock values.
+- Prevent duplicate bill submissions using an idempotency key.
+
+### Input Security
+- Validate all forms.
+- Validate mobile numbers, GSTIN, PIN and HSN formats.
+- Set reasonable input length limits.
+- Escape or safely render user-generated text.
+- Never render user-provided HTML using `dangerouslySetInnerHTML`.
+- Display safe error messages.
+- Avoid leaking API responses or sensitive information.
+
+### Authorization
+- Hide owner-only controls from staff.
+- Disable price editing for staff.
+- Prevent staff from accessing staff management and cancellation interfaces.
+- Do not consider hidden buttons or protected React routes to be actual security.
+
+### Privacy
+- Do not expose password hashes or tokens.
+- Avoid logging customer personal information.
+- Do not cache sensitive API responses in browser storage.
+- Use HTTPS in production.
+
+## 7. Design Requirements
+
+Create a modern, professional pharmacy management interface.
+
+Design preferences:
+
+- Clean dashboard.
+- Professional medical-store theme.
+- Easy-to-read typography.
+- Responsive sidebar.
+- Top navigation with global customer search.
+- Clear tables and forms.
+- Mobile-friendly layouts.
+- Accessible keyboard navigation.
+- Fast billing workflow suitable for a shop counter.
+
+Prioritize usability over unnecessary animations.
+
+## 8. API Integration Contract
+
+The frontend must use these backend endpoints:
+
+Authentication:
+- POST `/api/auth/register`
+- POST `/api/auth/login`
+- POST `/api/auth/refresh`
+- POST `/api/auth/logout`
+- POST `/api/auth/logout-all`
+- GET `/api/auth/me`
+- PATCH `/api/auth/change-password`
+
+Medicines:
+- GET `/api/medicines`
+- GET `/api/medicines/:id`
+- POST `/api/medicines`
+- PATCH `/api/medicines/:id`
+- DELETE `/api/medicines/:id`
+
+Customers:
+- GET `/api/customers`
+- GET `/api/customers/by-mobile`
+- GET `/api/customers/:id`
+- POST `/api/customers`
+- PATCH `/api/customers/:id`
+- DELETE `/api/customers/:id`
+
+Bills:
+- GET `/api/bills`
+- GET `/api/bills/:id`
+- POST `/api/bills`
+- POST `/api/bills/:id/cancel`
+- GET `/api/bills/:id/invoice`
+
+Dashboard:
+- GET `/api/dashboard/summary`
+
+Staff:
+- POST `/api/staff`
+- GET `/api/staff`
+- PATCH `/api/staff/:id/deactivate`
+
+Health:
+- GET `/api/health`
+
+Follow the backend's agreed request and response schemas. Do not invent response structures independently.
+
+## 9. Development Phases
+
+Build and test in this order:
+
+Phase 1: Project setup and design system.
+
+Phase 2: Authentication and React Router.
+
+Phase 3: Dashboard.
+
+Phase 4: Medicine management.
+
+Phase 5: Customer management and mobile search.
+
+Phase 6: Billing interface and GST preview.
+
+Phase 7: Invoice printing and bills management.
+
+Phase 8: Profile and staff management.
+
+Phase 9: Security review, accessibility and responsive testing.
+
+## 10. Deliverables
+
+Provide:
+
+- Complete frontend source code.
+- All React components and pages.
+- Centralized API client.
+- Route configuration.
+- Authentication context.
+- CSS and responsive layouts.
+- `.env.example`.
+- README with installation and running instructions.
+- Tests for important frontend workflows.
+
+Build each phase completely before moving to the next. Do not provide incomplete placeholder components or fake backend responses in the final application.

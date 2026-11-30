@@ -1,0 +1,574 @@
+# MediStore – Backend Development Specification
+
+## 1. Project Objective
+
+Build a secure, production-oriented backend for MediStore, an Indian medical store billing and inventory management application.
+
+The backend must be independently developed and expose REST APIs for a React frontend.
+
+The backend is responsible for all business logic, database operations, authentication, authorization, GST calculations, stock management and security enforcement.
+
+## 2. Technology Stack
+
+- Node.js 20
+- Express 4
+- MongoDB Atlas
+- Mongoose 8
+- JWT using jsonwebtoken
+- bcrypt
+- Zod for validation
+- Helmet
+- HPP
+- CORS
+- Express rate limiting
+- Cookie Parser
+- Vitest or Jest
+- Supertest
+- mongodb-memory-server
+
+Use JavaScript ES Modules.
+
+## 3. Backend Architecture
+
+Use a modular MVC and service-layer architecture.
+
+```text
+backend/
+├── src/
+│   ├── config/
+│   │   ├── database.js
+│   │   └── environment.js
+│   ├── models/
+│   │   ├── Owner.js
+│   │   ├── RefreshToken.js
+│   │   ├── Medicine.js
+│   │   ├── Customer.js
+│   │   ├── Sale.js
+│   │   ├── Counter.js
+│   │   └── AuditLog.js
+│   ├── routes/
+│   ├── controllers/
+│   ├── services/
+│   ├── middleware/
+│   ├── validators/
+│   ├── utils/
+│   ├── constants/
+│   ├── app.js
+│   └── server.js
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   └── security/
+├── scripts/
+├── .env.example
+└── package.json
+```
+
+Separate responsibilities:
+
+- Routes define API endpoints.
+- Controllers handle HTTP request and response logic.
+- Services contain business logic.
+- Models define database schemas.
+- Middleware handles authentication, authorization and validation.
+- Validators validate incoming data.
+- Utilities provide reusable functionality.
+
+## 4. Database Design
+
+Implement the following Mongoose models.
+
+### Owner / User
+
+Fields:
+
+- name
+- email (unique and lowercase)
+- mobile
+- passwordHash (select false)
+- role (owner or staff)
+- parentOwner
+- isActive
+- shop:
+  - name
+  - GSTIN
+  - drugLicenseNo
+  - address
+- failedLoginAttempts
+- lockUntil
+- passwordChangedAt
+- timestamps
+
+### RefreshToken
+
+Fields:
+
+- user
+- tokenHash
+- family
+- expiresAt
+- revokedAt
+- userAgent
+- IP
+
+Implement TTL index.
+
+### Medicine
+
+Fields:
+
+- owner
+- name
+- genericName
+- manufacturer
+- form
+- hsnCode
+- pricePaise
+- priceMode
+- gstRate
+- stock
+- expiryDate
+- isActive
+
+Create an owner-scoped unique compound index for medicine identity.
+
+### Customer
+
+Fields:
+
+- owner
+- name
+- mobile
+- address
+- optional GSTIN
+- isActive
+- timestamps
+
+Create a unique compound index on owner + mobile.
+
+### Sale
+
+Fields:
+
+- owner
+- customer
+- customerSnapshot
+- billNumber
+- billDate
+- supplyType
+- items
+- totals
+- paymentMethod
+- status
+- idempotencyKey
+
+Keep a snapshot of medicine name, HSN, price and GST in every bill.
+
+### Counter
+
+Maintain an atomic bill number sequence per owner and financial year.
+
+Example:
+
+`2026-27/000123`
+
+### AuditLog
+
+Fields:
+
+- owner
+- user
+- action
+- entity
+- entityId
+- IP
+- createdAt
+
+Never store passwords, JWTs or refresh tokens.
+
+## 5. Authentication and Session Management
+
+Implement:
+
+- Owner registration.
+- Login.
+- Access token generation.
+- Refresh token rotation.
+- Logout.
+- Logout from all devices.
+- Current user endpoint.
+- Change password.
+- Staff creation and deactivation.
+
+Use:
+
+- bcrypt cost 12.
+- Minimum 10-character passwords with letters and numbers.
+- Maximum password length of 72 UTF-8 bytes.
+- Dummy bcrypt comparison for unknown email addresses.
+- Identical login error messages for incorrect email and password.
+- Account lockout for 15 minutes after 5 failed attempts.
+- Rate limiting for registration, login and refresh.
+
+### JWT Requirements
+
+Access token:
+- 15-minute lifetime.
+- HS256.
+- Stored in httpOnly cookie.
+
+Refresh token:
+- 7-day lifetime.
+- Stored in httpOnly cookie.
+- Rotate on every successful refresh.
+- Store only token hashes in MongoDB.
+- Detect token reuse.
+- Revoke the entire refresh-token family on reuse.
+
+Validate JWT issuer, audience, algorithm and expiry.
+
+Use Secure cookies in production and SameSite=Strict.
+
+Never store tokens in localStorage or sessionStorage.
+
+Re-check user status from the database on authenticated requests.
+
+## 6. Authorization
+
+Implement role-based access control.
+
+Owner:
+- Full shop access.
+- Manage staff.
+- Change medicine prices.
+- Archive medicines and customers.
+- Cancel bills.
+
+Staff:
+- Create bills.
+- Search customers.
+- View permitted medicine and customer information.
+- Cannot change medicine prices.
+- Cannot archive records.
+- Cannot cancel bills.
+- Cannot manage staff.
+
+CRITICAL:
+
+Every database query involving shop data must include the authenticated owner's ID.
+
+Never trust an owner ID, role or user ID supplied by the frontend.
+
+Test cross-owner access to prove that one shop cannot read or modify another shop's data.
+
+## 7. Medicine Management
+
+Implement:
+
+- Create medicine.
+- Read medicines.
+- Search and paginate.
+- Update medicine.
+- Archive medicine.
+- Check stock.
+- Check expiry.
+
+Validate HSN, price, stock, expiry and GST rate.
+
+Store monetary values in integer paise.
+
+Reject invalid and negative quantities and prices.
+
+Only the owner can modify medicine prices.
+
+## 8. Customer Management
+
+Implement:
+
+- Create customer.
+- Read customer.
+- Update customer.
+- Archive customer.
+- Search by mobile number.
+- Retrieve purchase history.
+
+Mobile number requirements:
+
+- Exactly 10 digits.
+- Starts with 6, 7, 8 or 9.
+- Exact and prefix search.
+- Use indexed queries.
+- Escape search input before creating regular expressions.
+- Never allow arbitrary regex input.
+
+Customer history must be built from Sale records using MongoDB aggregation.
+
+Return:
+- Customer information.
+- Total amount spent.
+- Recent bills.
+- Every medicine purchased.
+- Number of purchases.
+- Last purchase date.
+- Last purchased quantity.
+
+## 9. GST Calculation Engine
+
+Create a separate GST service.
+
+Support:
+
+- GST rates: 0%, 5%, 12%, 18%, 28%.
+- Inclusive GST pricing.
+- Exclusive GST pricing.
+- CGST.
+- SGST.
+- IGST.
+- HSN code.
+- Intra-state and inter-state supply.
+
+Default shop state: West Bengal (GST state code 19).
+
+The shop GSTIN must start with 19.
+
+West Bengal sales:
+- CGST = half of GST.
+- SGST = half of GST.
+
+Other-state sales:
+- IGST = full GST.
+
+Walk-in customers are treated as West Bengal customers.
+
+Keep GST rates configurable because government rates may change.
+
+Use integer paise for all monetary calculations.
+
+Apply rounding per line item.
+
+Create comprehensive unit tests for GST calculations.
+
+Do not assume every medicine has the same GST rate. Confirm applicable HSN and GST rates with qualified tax professionals before production use.
+
+## 10. Billing Engine
+
+Billing must be implemented inside a dedicated service.
+
+When creating a bill:
+
+1. Authenticate the user.
+2. Validate the request.
+3. Verify customer ownership.
+4. Verify medicine ownership.
+5. Check stock availability.
+6. Reject expired medicines.
+7. Recalculate all prices and GST on the server.
+8. Deduct stock using conditional atomic updates.
+9. Generate the next bill number.
+10. Save the bill with immutable item snapshots.
+11. Save an audit log.
+12. Commit the MongoDB transaction.
+
+Use MongoDB transactions.
+
+If any operation fails, roll back the entire transaction.
+
+Implement idempotency keys to prevent duplicate bills from double-clicks or retries.
+
+Prevent overselling when two users attempt to bill the same stock simultaneously.
+
+Never trust frontend-calculated totals.
+
+### Bill Cancellation
+
+- Owner only.
+- Never delete the bill.
+- Change status to cancelled.
+- Restore stock safely.
+- Record the cancellation in AuditLog.
+- Prevent duplicate stock restoration.
+
+## 11. API Endpoints
+
+All endpoints under `/api`.
+
+Authentication:
+- POST `/auth/register`
+- POST `/auth/login`
+- POST `/auth/refresh`
+- POST `/auth/logout`
+- POST `/auth/logout-all`
+- GET `/auth/me`
+- PATCH `/auth/change-password`
+
+Staff:
+- POST `/staff`
+- GET `/staff`
+- PATCH `/staff/:id/deactivate`
+
+Medicines:
+- GET `/medicines`
+- GET `/medicines/:id`
+- POST `/medicines`
+- PATCH `/medicines/:id`
+- DELETE `/medicines/:id` (archive)
+
+Customers:
+- GET `/customers`
+- GET `/customers/by-mobile`
+- GET `/customers/:id`
+- POST `/customers`
+- PATCH `/customers/:id`
+- DELETE `/customers/:id` (archive)
+
+Bills:
+- POST `/bills`
+- GET `/bills`
+- GET `/bills/:id`
+- POST `/bills/:id/cancel`
+- GET `/bills/:id/invoice`
+
+Dashboard:
+- GET `/dashboard/summary`
+
+Health:
+- GET `/health`
+
+## 12. Mandatory Backend Security
+
+### Input Validation
+- Strict Zod schemas for every body, query and parameter.
+- Reject unknown fields.
+- Reject MongoDB operator objects such as `$gt`.
+- Validate ObjectIds.
+- Validate GSTIN, PIN, HSN and mobile numbers.
+- Request body limit of 10 KB.
+- Maximum page size of 50.
+
+### HTTP Protection
+- Helmet security headers.
+- Strict Content-Security-Policy.
+- HSTS in production.
+- HPP protection.
+- CORS restricted to one configured frontend origin.
+- Credentials enabled only for that origin.
+- Disable `x-powered-by`.
+- Cache-Control: no-store for API responses.
+- HTTPS in production.
+
+### CSRF Protection
+- SameSite=Strict cookies.
+- Require `X-Requested-With` on all write requests.
+- Add and test an explicit CSRF strategy appropriate to the deployed cookie and cross-origin configuration.
+
+### Rate Limiting
+- Registration limits.
+- Login limits.
+- Refresh limits.
+- General API rate limits.
+
+### Database Security
+- Owner-scoped database queries.
+- MongoDB Atlas IP allow-list.
+- Dedicated database user with minimum required permissions.
+- Environment variables for credentials.
+- Never expose MongoDB errors to clients.
+
+### Logging
+- Structured logging.
+- Never log passwords.
+- Never log access or refresh tokens.
+- Never log complete customer mobile numbers.
+- Audit important business operations.
+
+### Error Handling
+- Central error middleware.
+- Consistent API error responses.
+- Never expose stack traces in production.
+- Never reveal database credentials or internal details.
+
+### Operational Security
+- Strong environment-based JWT secret.
+- Refuse to start if required secrets are missing or weak.
+- Graceful shutdown.
+- Health check.
+- npm audit in project scripts.
+- Dependency updates.
+- Daily database backups and tested restore procedure.
+
+## 13. Testing Requirements
+
+Use Vitest or Jest, Supertest and mongodb-memory-server.
+
+Test:
+
+- Registration.
+- Login.
+- Account lockout.
+- Invalid JWT.
+- Expired JWT.
+- Refresh token rotation.
+- Refresh token reuse detection.
+- Logout.
+- Staff restrictions.
+- Cross-owner data isolation.
+- NoSQL injection.
+- Invalid ObjectIds.
+- GST calculations.
+- Mobile exact and prefix search.
+- Billing.
+- Stock deduction.
+- Concurrent overselling.
+- Expired medicine rejection.
+- Duplicate bill prevention.
+- Bill cancellation.
+- Stock restoration.
+- Transaction rollback.
+
+Security tests are mandatory, not optional.
+
+## 14. Development Phases
+
+Phase 1: Node.js project setup and environment configuration.
+
+Phase 2: MongoDB connection and Mongoose models.
+
+Phase 3: Authentication and session management.
+
+Phase 4: Authorization and security middleware.
+
+Phase 5: Medicine APIs.
+
+Phase 6: Customer APIs and purchase history.
+
+Phase 7: GST calculation engine.
+
+Phase 8: Billing engine and MongoDB transactions.
+
+Phase 9: Bills, invoice and cancellation.
+
+Phase 10: Dashboard and staff management.
+
+Phase 11: Integration and security testing.
+
+Phase 12: Production deployment preparation.
+
+## 15. Deliverables
+
+Provide:
+
+- Complete backend source code.
+- All Mongoose models.
+- Controllers and services.
+- Authentication and authorization middleware.
+- Validation schemas.
+- GST calculation service.
+- Billing transaction service.
+- Test suites.
+- Seed script for initial owner.
+- `.env.example`.
+- README with setup and deployment instructions.
+
+Do not skip security requirements or replace real implementation with mock logic.
+
+Complete and test each phase before starting the next. Explain the architecture and important security decisions as the project develops.
